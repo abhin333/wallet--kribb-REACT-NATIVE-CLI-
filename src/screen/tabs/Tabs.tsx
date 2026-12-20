@@ -6,6 +6,7 @@ import Saved from '../Saved';
 import Profile from '../Profile';
 import Property from '../Property';
 import Search from '../Search';
+import CreatePropertyScreen from '../Create';
 
 const Tab = createBottomTabNavigator();
 
@@ -48,7 +49,7 @@ export default function Tabs() {
       />
       <Tab.Screen
         name="AddTab"
-        component={Property}
+        component={CreatePropertyScreen}
         options={{
           title: 'Add',
           tabBarIcon: ({ focused, color, size }) => (

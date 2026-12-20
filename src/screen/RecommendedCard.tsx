@@ -1,8 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useSavedProperty } from '../hook/useSaveProperty';
 import formatPrice from '../lib/const';
+import type { Property } from '../types';
 
 export default function RecommendedCard({
   property,
@@ -18,50 +19,71 @@ export default function RecommendedCard({
     property.id,
     onUnsave,
   );
+  const coverImage = property.images?.[0];
 
   return (
     <TouchableOpacity
+      activeOpacity={0.9}
       onPress={() =>
         navigation.navigate('PropertyDetails', { id: property.id })
       }
-      style={[styles.card, { opacity: property.is_sold ? 0.5 : 1 }]}
+      className={`mb-4 flex-row overflow-hidden rounded-2xl bg-white shadow-sm elevation-3 ${
+        property.is_sold ? 'opacity-50' : 'opacity-100'
+      }`}
     >
       {/* Image */}
-      <Image
-        source={{ uri: property.images?.[0] }}
-        style={styles.image}
-        resizeMode="cover"
-      />
+      <View className="relative h-28 w-28 overflow-hidden bg-gray-100">
+        {coverImage ? (
+          <Image
+            source={{ uri: coverImage }}
+            resizeMode="cover"
+            className="absolute inset-0 h-full w-full"
+          />
+        ) : (
+          <View className="absolute inset-0 items-center justify-center bg-gray-100">
+            <Ionicons name="image-outline" size={24} color="#9CA3AF" />
+          </View>
+        )}
+      </View>
 
       {/* Info */}
-      <View style={styles.info}>
+      <View className="flex-1 justify-between p-3">
         <View>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text
+            className="mb-1 text-sm font-bold text-gray-800"
+            numberOfLines={1}
+          >
             {property.title}
           </Text>
-          <View style={styles.locationRow}>
+          <View className="flex-row items-center gap-1">
             <Ionicons name="location-outline" size={11} color="#6B7280" />
-            <Text style={styles.smallText} numberOfLines={1}>
+            <Text className="flex-1 text-xs text-gray-500" numberOfLines={1}>
               {property.city}
             </Text>
           </View>
         </View>
 
-        <View style={styles.bottomRow}>
-          <Text style={styles.price}>{formatPrice(property.price)}</Text>
+        <View className="flex-row items-center justify-between gap-2">
+          <Text className="text-sm font-bold text-blue-600">
+            {formatPrice(property.price)}
+          </Text>
           {property.is_sold && (
-            <View style={styles.soldBadge}>
-              <Text style={styles.soldText}>Sold</Text>
+            <View className="rounded-full bg-red-50 px-2 py-0.5">
+              <Text className="text-xs font-semibold text-red-500">Sold</Text>
             </View>
           )}
-          <View style={styles.statsRow}>
-            <View style={styles.stat}>
+          <View className="flex-row items-center gap-3">
+            <View className="flex-row items-center gap-1">
               <Ionicons name="bed-outline" size={11} color="#6B7280" />
-              <Text style={styles.smallText}>{property.bedrooms} bd</Text>
+              <Text className="text-xs text-gray-500">
+                {property.bedrooms} bd
+              </Text>
             </View>
-            <View style={styles.stat}>
+            <View className="flex-row items-center gap-1">
               <Ionicons name="expand-outline" size={11} color="#6B7280" />
-              <Text style={styles.smallText}>{property.area_sqft} ft²</Text>
+              <Text className="text-xs text-gray-500">
+                {property.area_sqft} ft²
+              </Text>
             </View>
           </View>
         </View>
@@ -70,9 +92,10 @@ export default function RecommendedCard({
       {/* Save Button */}
       {showSave && (
         <TouchableOpacity
+          activeOpacity={0.8}
           onPress={toggleSave}
           disabled={saveLoading}
-          style={styles.saveButton}
+          className="w-10 items-center pt-3"
         >
           <Ionicons
             name={isSaved ? 'heart' : 'heart-outline'}
@@ -84,39 +107,3 @@ export default function RecommendedCard({
     </TouchableOpacity>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    marginBottom: 16,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  image: { width: 112, height: 112 },
-  info: { flex: 1, padding: 12, justifyContent: 'space-between' },
-  title: { fontSize: 14, fontWeight: '700', color: '#1F2937', marginBottom: 4 },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  smallText: { fontSize: 12, color: '#6B7280' },
-  bottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  price: { fontSize: 14, fontWeight: '700', color: '#2563EB' },
-  soldBadge: {
-    backgroundColor: '#FEF2F2',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  soldText: { fontSize: 12, fontWeight: '600', color: '#EF4444' },
-  statsRow: { flexDirection: 'row', gap: 12 },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  saveButton: { width: 40, alignItems: 'center', paddingTop: 12 },
-});
