@@ -1,5 +1,8 @@
 module.exports = {
-  presets: ['module:@react-native/babel-preset'],
+  presets: [
+    ['module:@react-native/babel-preset', { jsxImportSource: 'nativewind' }],
+    'nativewind/babel',
+  ],
   plugins: [
     [
       'module:react-native-dotenv',
@@ -9,5 +12,6 @@ module.exports = {
         allowUndefined: false,
       },
     ],
+    'react-native-reanimated/plugin', // must stay last
   ],
 };

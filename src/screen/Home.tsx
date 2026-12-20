@@ -1,10 +1,10 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
-  StyleSheet,
+  RefreshControl,
   Text,
   TouchableOpacity,
   View,
@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { supabase } from '../lib/supabase';
-import type { Property } from '../types';
 import FeatureCard from './FeatureCard';
 import RecommendedCard from './RecommendedCard';
 
@@ -21,11 +20,12 @@ export default function HomeScreen() {
   const [firstName, setFirstName] = useState('');
   const [features, setFeatures] = useState<Property[]>([]);
   const [recommended, setRecommended] = useState<Property[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const requestSeq = useRef(0);
 
   const openPropertyDetail = useCallback(
     (property: Property) => {
-      // Match this route name to your Stack.Screen registration
       navigation.navigate('PropertyDetail', {
         id: property.id,
         property,
@@ -34,89 +34,112 @@ export default function HomeScreen() {
     [navigation],
   );
 
-  const fetchProperty = useCallback(async () => {
-    setLoading(true);
+  const fetchProperty = useCallback(async (isRefresh = false) => {
+    const seq = ++requestSeq.current;
+
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const { data, error } = await supabase.auth.getUser();
-      console.log(
-        'USER:',
-        data.user?.email,
-        data.user?.user_metadata,
-        error?.message,
-      );
-      const fullName = data?.user?.user_metadata?.full_name ?? '';
-      setFirstName(fullName);
+      const { data: userData, error: authError } =
+        await supabase.auth.getUser();
+      if (authError) {
+        console.error('Auth error:', authError.message);
+      }
 
-      const { data: featuredData, error: featuredError } = await supabase
-        .from('properties')
-        .select('*')
-        .eq('is_featured', true)
-        .order('created_at', { ascending: false });
+      const meta = userData?.user?.user_metadata ?? {};
+      const emailPrefix = userData?.user?.email?.split('@')[0] ?? '';
+      const displayName = meta.full_name || meta.name || emailPrefix || 'User';
 
-      const { data: recommendedData, error: recommendedError } = await supabase
-        .from('properties')
-        .select('*')
-        .eq('is_featured', false)
-        .order('created_at', { ascending: false });
+      const [featuredRes, recommendedRes] = await Promise.all([
+        supabase
+          .from('properties')
+          .select('*')
+          .eq('is_featured', true)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('properties')
+          .select('*')
+          .eq('is_featured', false)
+          .order('created_at', { ascending: false }),
+      ]);
 
-      if (featuredError) {
+      if (seq !== requestSeq.current) return;
+
+      if (featuredRes.error) {
         console.error(
           'Failed to load featured properties:',
-          featuredError.message,
+          featuredRes.error.message,
         );
       }
-      if (recommendedError) {
+      if (recommendedRes.error) {
         console.error(
           'Failed to load recommended properties:',
-          recommendedError.message,
+          recommendedRes.error.message,
         );
       }
 
-      setFeatures((featuredData as Property[]) ?? []);
-      setRecommended((recommendedData as Property[]) ?? []);
+      setFirstName(displayName);
+      setFeatures((featuredRes.data as Property[]) ?? []);
+      setRecommended((recommendedRes.data as Property[]) ?? []);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      fetchProperty();
+      fetchProperty(false);
     }, [fetchProperty]),
   );
 
   const headerComponent = useMemo(
     () => (
       <View>
-        <View style={styles.logoRow}>
+        {/* Brand Logo */}
+        <View className="mt-5 flex-row justify-center">
           <Image
             source={require('../assets/images/kribb.png')}
-            style={{ width: 90, height: 36 }}
+            className="h-9 w-[90px]"
             resizeMode="contain"
           />
         </View>
 
-        <View style={styles.greetingBox}>
-          <Text style={styles.greeting}>Good Morning 👋</Text>
-          <Text style={styles.name}>{firstName}</Text>
+        {/* Greeting */}
+        <View className="mt-5 items-end pr-5">
+          <Text className="text-sm font-medium text-gray-500">
+            Good Morning 👋
+          </Text>
+          <Text className="mt-0.5 text-lg font-bold text-gray-900">
+            {firstName}
+          </Text>
         </View>
 
-        <View style={styles.searchBar}>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Search')}
-            style={styles.searchButton}
-          >
-            <Ionicons name="search-outline" size={18} color="#9CA3AF" />
-            <Text style={styles.searchText}>Search Properties, Cities...</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Search Bar */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => navigation.navigate('Search')}
+          className="mx-5 mt-3 flex-row items-center rounded-full bg-gray-100 px-5 py-3.5"
+        >
+          <Ionicons name="search-outline" size={18} color="#6B7280" />
+          <Text className="ml-3 flex-1 text-sm font-medium text-gray-500">
+            Search Properties, Cities...
+          </Text>
+        </TouchableOpacity>
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Features</Text>
+        {/* Featured Section */}
+        <View className="mt-6 mb-3 flex-row items-center justify-between px-5">
+          <Text className="text-xl font-bold text-gray-900">Features</Text>
         </View>
 
         {loading ? (
-          <View style={styles.loader}>
+          <View className="items-center justify-center py-7">
             <ActivityIndicator size="small" color="#2563EB" />
           </View>
         ) : (
@@ -124,43 +147,52 @@ export default function HomeScreen() {
             data={features}
             keyExtractor={item => String(item.id)}
             renderItem={({ item }) => (
-              <FeatureCard
-                property={item}
-                onPress={() => openPropertyDetail(item)}
-              />
+              <View className="mr-3">
+                <FeatureCard
+                  property={item}
+                  onPress={() => openPropertyDetail(item)}
+                />
+              </View>
             )}
             showsHorizontalScrollIndicator={false}
             horizontal
             nestedScrollEnabled
             contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 6 }}
             ListEmptyComponent={
-              <View style={{ paddingVertical: 20 }}>
-                <Text style={styles.emptyText}>No Featured Properties</Text>
+              <View className="py-5">
+                <Text className="text-sm text-gray-500">
+                  No Featured Properties
+                </Text>
               </View>
             }
           />
         )}
 
-        <Text style={styles.recommendedTitle}>Recommended</Text>
-
-        {loading ? (
-          <View style={styles.loader}>
-            <ActivityIndicator size="small" color="#2563EB" />
-          </View>
-        ) : null}
+        {/* Recommended Heading */}
+        <Text className="px-5 pt-6 pb-3 text-xl font-bold text-gray-900">
+          Recommended
+        </Text>
       </View>
     ),
     [features, loading, firstName, navigation, openPropertyDetail],
   );
 
   return (
-    <SafeAreaView edges={['top']} style={styles.container}>
+    <SafeAreaView edges={['top']} className="flex-1 bg-white">
       <FlatList
         data={loading ? [] : recommended}
         keyExtractor={item => String(item.id)}
         ListHeaderComponent={headerComponent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchProperty(true)}
+            tintColor="#2563EB"
+            colors={['#2563EB']}
+          />
+        }
         renderItem={({ item }) => (
-          <View style={{ paddingHorizontal: 20 }}>
+          <View className="mb-3.5 px-5">
             <RecommendedCard
               property={item}
               onPress={() => openPropertyDetail(item)}
@@ -170,61 +202,17 @@ export default function HomeScreen() {
         contentContainerStyle={{ paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          !loading ? (
-            <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-              <Text style={styles.emptyText}>No Properties Found</Text>
+          loading ? (
+            <View className="items-center justify-center py-7">
+              <ActivityIndicator size="small" color="#2563EB" />
             </View>
-          ) : null
+          ) : (
+            <View className="items-center py-5">
+              <Text className="text-sm text-gray-500">No Properties Found</Text>
+            </View>
+          )
         }
       />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  logoRow: { marginTop: 20, flexDirection: 'row', justifyContent: 'center' },
-  greetingBox: { marginTop: 20, alignItems: 'flex-end', paddingRight: 20 },
-  greeting: { fontWeight: '500' },
-  name: { padding: 12, fontSize: 18, fontWeight: '600' },
-  searchBar: {
-    marginHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 999,
-    backgroundColor: '#6B7280',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-  },
-  searchButton: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  searchText: {
-    flex: 1,
-    paddingLeft: 20,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#F9FAFB',
-  },
-  sectionHeader: {
-    marginTop: 20,
-    marginBottom: 12,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: { fontSize: 20, fontWeight: '700', color: '#111827' },
-  recommendedTitle: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 12,
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  loader: {
-    paddingVertical: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyText: { fontSize: 14, color: '#6B7280' },
-});
