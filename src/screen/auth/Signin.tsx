@@ -1,29 +1,37 @@
 import { useNavigation } from '@react-navigation/native';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StatusBar,
-  Alert,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
-type SignInScreenProps = {
-  onNavigateToSignUp?: () => void;
-  onSignIn?: (email: string, password: string) => void;
-};
-
-export default function SignInScreen({ onSignIn }: SignInScreenProps) {
+export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(true);
   const router = useNavigation<any>();
+
+  // If a session is already saved, skip the form
+  useEffect(() => {
+    const checkSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) {
+        router.replace('Main');
+      } else {
+        setChecking(false);
+      }
+    };
+    checkSession();
+  }, [router]);
 
   const onNavigateToSignUp = () => {
     router.replace('SignUp');
@@ -31,15 +39,23 @@ export default function SignInScreen({ onSignIn }: SignInScreenProps) {
 
   const handleSignIn = async () => {
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      email: email.trim(),
       password,
     });
     if (error) {
       Alert.alert('Error', error.message);
-    } else {
-      router.replace('Home');
+      return;
     }
+    router.replace('Main');
   };
+
+  if (checking) {
+    return (
+      <View style={[styles.screen, styles.center]}>
+        <ActivityIndicator color="#38BDF8" />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen}>
@@ -81,8 +97,6 @@ export default function SignInScreen({ onSignIn }: SignInScreenProps) {
               onChangeText={setPassword}
             />
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-
             <TouchableOpacity
               style={styles.primaryButton}
               activeOpacity={0.85}
@@ -105,18 +119,10 @@ export default function SignInScreen({ onSignIn }: SignInScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#0F172A',
-  },
-  flex: {
-    flex: 1,
-  },
-  content: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 20,
-  },
+  screen: { flex: 1, backgroundColor: '#0F172A' },
+  center: { justifyContent: 'center', alignItems: 'center' },
+  flex: { flex: 1 },
+  content: { flexGrow: 1, justifyContent: 'center', padding: 20 },
   brand: {
     fontSize: 12,
     fontWeight: '800',
@@ -124,17 +130,8 @@ const styles = StyleSheet.create({
     color: '#38BDF8',
     marginBottom: 8,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#F8FAFC',
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#94A3B8',
-    marginTop: 6,
-    marginBottom: 24,
-  },
+  title: { fontSize: 28, fontWeight: '700', color: '#F8FAFC' },
+  subtitle: { fontSize: 14, color: '#94A3B8', marginTop: 6, marginBottom: 24 },
   card: {
     backgroundColor: '#1E293B',
     borderRadius: 20,
@@ -159,11 +156,6 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     fontSize: 15,
   },
-  error: {
-    color: '#F87171',
-    fontSize: 13,
-    marginTop: 12,
-  },
   primaryButton: {
     backgroundColor: '#38BDF8',
     borderRadius: 12,
@@ -171,23 +163,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 20,
   },
-  primaryButtonText: {
-    color: '#0F172A',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 24,
-  },
-  footerText: {
-    color: '#94A3B8',
-    fontSize: 14,
-  },
-  footerLink: {
-    color: '#38BDF8',
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  primaryButtonText: { color: '#0F172A', fontSize: 15, fontWeight: '700' },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
+  footerText: { color: '#94A3B8', fontSize: 14 },
+  footerLink: { color: '#38BDF8', fontSize: 14, fontWeight: '700' },
 });

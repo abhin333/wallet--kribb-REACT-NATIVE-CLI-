@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { supabase } from '../lib/supabase';
+import type { Property } from '../types';
 import FeatureCard from './FeatureCard';
 import RecommendedCard from './RecommendedCard';
 
@@ -22,14 +23,29 @@ export default function HomeScreen() {
   const [recommended, setRecommended] = useState<Property[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const openPropertyDetail = useCallback(
+    (property: Property) => {
+      // Match this route name to your Stack.Screen registration
+      navigation.navigate('PropertyDetail', {
+        id: property.id,
+        property,
+      });
+    },
+    [navigation],
+  );
+
   const fetchProperty = useCallback(async () => {
     setLoading(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const fullName = user?.user_metadata?.full_name ?? '';
-      setFirstName(fullName.split(' ')[0]);
+      const { data, error } = await supabase.auth.getUser();
+      console.log(
+        'USER:',
+        data.user?.email,
+        data.user?.user_metadata,
+        error?.message,
+      );
+      const fullName = data?.user?.user_metadata?.full_name ?? '';
+      setFirstName(fullName);
 
       const { data: featuredData, error: featuredError } = await supabase
         .from('properties')
@@ -56,8 +72,8 @@ export default function HomeScreen() {
         );
       }
 
-      setFeatures(featuredData ?? []);
-      setRecommended(recommendedData ?? []);
+      setFeatures((featuredData as Property[]) ?? []);
+      setRecommended((recommendedData as Property[]) ?? []);
     } finally {
       setLoading(false);
     }
@@ -107,7 +123,12 @@ export default function HomeScreen() {
           <FlatList
             data={features}
             keyExtractor={item => String(item.id)}
-            renderItem={({ item }) => <FeatureCard property={item} />}
+            renderItem={({ item }) => (
+              <FeatureCard
+                property={item}
+                onPress={() => openPropertyDetail(item)}
+              />
+            )}
             showsHorizontalScrollIndicator={false}
             horizontal
             nestedScrollEnabled
@@ -129,7 +150,7 @@ export default function HomeScreen() {
         ) : null}
       </View>
     ),
-    [features, loading, firstName, navigation],
+    [features, loading, firstName, navigation, openPropertyDetail],
   );
 
   return (
@@ -140,7 +161,10 @@ export default function HomeScreen() {
         ListHeaderComponent={headerComponent}
         renderItem={({ item }) => (
           <View style={{ paddingHorizontal: 20 }}>
-            <RecommendedCard property={item} />
+            <RecommendedCard
+              property={item}
+              onPress={() => openPropertyDetail(item)}
+            />
           </View>
         )}
         contentContainerStyle={{ paddingBottom: 100 }}

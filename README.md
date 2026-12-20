@@ -1,113 +1,166 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# Kribb – Property Listing App
 
-# Getting Started
+A React Native (CLI) app for browsing property listings. Users sign up and sign in with email and password, browse featured and recommended properties, and save the ones they like.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+## Features
 
-## Step 1: Start Metro
+- Email and password sign up and sign in (Supabase Auth)
+- Home screen with featured and recommended properties
+- Save and unsave properties (heart button)
+- Bottom tab navigation: Home, Add, Saved, Profile
+- Stack navigation for the auth screens
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## Tech Stack
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+- React Native CLI with TypeScript
+- React Navigation (native stack and bottom tabs)
+- Supabase (authentication and database)
+- AsyncStorage (session persistence)
+- react-native-vector-icons (Ionicons)
+- react-native-safe-area-context and react-native-screens
 
-```sh
-# Using npm
-npm start
+## Project Structure
 
-# OR using Yarn
-yarn start
+```
+src/
+  lib/
+    supabase.ts        # Supabase client
+  screen/
+    Home.tsx           # Home screen
+    Add.tsx
+    Saved.tsx
+    Profile.tsx
+    auth/
+      SignIn.tsx
+      SignUp.tsx
+    tabs/
+      Tabs.tsx         # Bottom tab navigator
+  components/
+    features/          # Featured property card
+    recommended/       # Recommended property card
+  hooks/
+    useSavedProperty.ts
+  types/
+    index.ts
+App.tsx                # NavigationContainer and Stack navigator
+index.js               # App entry (polyfill import must be first)
 ```
 
-## Step 2: Build and run your app
+Folder names may differ slightly in your project. Adjust as needed.
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+## Prerequisites
 
-### Android
+- Node.js 18 or newer
+- JDK 17
+- Android Studio with an emulator, or a physical Android device with USB debugging
+- Android SDK and `ANDROID_HOME` configured
 
-```sh
-# Using npm
-npm run android
+Follow the official React Native environment setup if anything is missing: https://reactnative.dev/docs/set-up-your-development-environment
 
-# OR using Yarn
-yarn android
+## Installation
+
+```bash
+npm install
 ```
 
-### iOS
+## Configuration
 
-New apps use Swift Package Manager (SPM) for iOS dependencies. `init` sets this up for you, so you do not need CocoaPods or `pod install`.
+Open `src/lib/supabase.ts` and set your project values:
 
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
+```ts
+const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
 ```
 
-When you add or remove a native library, the next iOS build picks up the change. To refresh the Swift Package Manager setup by hand, run:
+- Use the **anon (public)** key only.
+- Never put the **service role** key in the app.
+- This is a plain React Native CLI project, so a `.env` file is not read automatically. Use a package such as `react-native-config` if you want environment variables later.
 
-```sh
-npx react-native spm update
+## Supabase Setup
+
+Tables used: `properties` and `saved_properties`.
+
+Row Level Security must allow logged-in users to read `properties` and manage their own rows in `saved_properties`. Example policy:
+
+```sql
+create policy "users manage own saves"
+on saved_properties
+for all
+to authenticated
+using (auth.uid()::text = user_clerk_id)
+with check (auth.uid()::text = user_clerk_id);
 ```
 
-If `init` printed a warning that the Swift Package Manager setup failed, run this command in the project folder, then try again:
+For development, turn off email confirmation in the Supabase dashboard (Authentication, Providers, Email). Otherwise users must click the email link before they can sign in.
 
-```sh
-npx react-native spm add --deintegrate
+## Running the App
+
+Start Metro:
+
+```bash
+npx react-native start
 ```
 
-#### Using CocoaPods instead
+In a second terminal, build and install on the emulator or device:
 
-To create a new app with CocoaPods, add `--skip-spm` to the `init` command:
-
-```sh
-npx @react-native-community/cli@latest init MyApp --skip-spm
+```bash
+npx react-native run-android
 ```
 
-To switch an existing app from Swift Package Manager to CocoaPods, run:
+## When Do I Need to Rebuild?
 
-```sh
-npx react-native spm deinit
-bundle install
-cd ios && bundle exec pod install
+| Change                                          | What to do                               |
+| ----------------------------------------------- | ---------------------------------------- |
+| Edited JS or TS files                           | Reload (press `R` twice)                 |
+| Installed a pure JavaScript package             | Reload, or restart Metro                 |
+| Installed or removed a package with native code | Run `npx react-native run-android` again |
+| Edited anything inside `android/`               | Run `npx react-native run-android` again |
+
+Packages with native code in this project: `react-native-screens`, `react-native-safe-area-context`, `@react-native-async-storage/async-storage`, `react-native-vector-icons`.
+
+## Troubleshooting
+
+**White screen with no error**
+Check that `index.js` imports the app correctly, then restart Metro with a cleared cache:
+
+```bash
+npx react-native start --reset-cache
 ```
 
-With CocoaPods, run `bundle exec pod install` again each time you update your native dependencies. For more information, see the [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+**`Cannot assign to property 'protocol' which has only a getter`**
+The URL polyfill must load before Supabase. Make this the first line of both `index.js` and `src/lib/supabase.ts`:
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+```js
+import 'react-native-url-polyfill/auto';
+```
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+**`Couldn't find a navigation object` or `Duplicate screen name`**
+Every screen must live inside the `NavigationContainer` in `App.tsx`, and every screen name in one navigator must be unique.
 
-## Step 3: Modify your app
+**Icons show as `?` or do not appear**
+Make sure this line is at the very bottom of `android/app/build.gradle`, then rebuild:
 
-Now that you have successfully run the app, let's make changes!
+```
+apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
+```
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+**Metro connection lost on a physical device**
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+```bash
+adb reverse tcp:8081 tcp:8081
+```
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+**Lists are empty after login**
+Check the Row Level Security policies on `properties` and `saved_properties`.
 
-## Congratulations! :tada:
+## Useful Commands
 
-You've successfully run and modified your React Native App. :partying_face:
+```bash
+npx react-native start --reset-cache   # clear Metro cache
+npx react-native run-android           # build and install on Android
+cd android && gradlew clean            # clean the Android build (Windows)
+```
 
-### Now what?
+## License
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+For learning and interview demo purposes.
