@@ -33,7 +33,7 @@ export default function Tabs() {
           ),
         }}
       />
-      <Tab.Screen
+      {/* <Tab.Screen
         name="SearchTab"
         component={Search}
         options={{
@@ -60,12 +60,12 @@ export default function Tabs() {
             />
           ),
         }}
-      />
+      /> */}
       <Tab.Screen
         name="SavedTab"
         component={Saved}
         options={{
-          title: 'Saved',
+          title: 'Bookings',
           tabBarIcon: ({ focused, color, size }) => (
             <Ionicons
               name={focused ? 'bookmark' : 'bookmark-outline'}

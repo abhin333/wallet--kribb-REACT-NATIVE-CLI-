@@ -1,227 +1,144 @@
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Image,
   RefreshControl,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import { supabase } from '../lib/supabase';
-import type { Property } from '../types';
-import RecommendedCard from './RecommendedCard';
 
-type SavedProperty = {
-  id: string;
-  property_id: string;
-  properties: Property;
+type Booking = {
+  id: number;
+  name: string;
+  price: number;
+  mins: number;
+  image_url: string;
+  created_at: string;
 };
 
 export default function SavedScreen() {
   const navigation = useNavigation<any>();
-
   const [userId, setUserId] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [saved, setSaved] = useState<SavedProperty[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const requestSeq = useRef(0);
+  const [error, setError] = useState('');
 
-  const syncSession = useCallback(async () => {
-    const { data, error } = await supabase.auth.getSession();
-    if (error) {
-      console.error('SESSION_ERROR:', error.message);
+  const load = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    const id = data.session?.user?.id ?? null;
+    setUserId(id);
+    if (!id) {
+      setBookings([]);
+      setError('');
+    } else {
+      const res = await supabase
+        .from('bookings')
+        .select('*')
+        .eq('user_id', id)
+        .order('created_at', { ascending: false });
+      setError(res.error ? res.error.message : '');
+      if (!res.error) setBookings((res.data as Booking[]) ?? []);
     }
-    const nextUserId = data.session?.user?.id ?? null;
-    setUserId(nextUserId);
-    setAuthReady(true);
-    return nextUserId;
+    setLoading(false);
+    setRefreshing(false);
   }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) console.error('SESSION_ERROR:', error.message);
-      const nextUserId = data.session?.user?.id ?? null;
-      setUserId(nextUserId);
-      setAuthReady(true);
-      if (!nextUserId) {
-        setSaved([]);
-        setLoading(false);
-      }
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      const nextUserId = session?.user?.id ?? null;
-      setUserId(nextUserId);
-      setAuthReady(true);
-      if (!nextUserId) {
-        setSaved([]);
-        setLoading(false);
-        setRefreshing(false);
-      }
-    });
-
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  console.log('userrrrrrr', userId);
-
-  const fetchSaved = useCallback(
-    async (isRefresh = false, explicitUserId?: string | null) => {
-      const resolvedUserId =
-        explicitUserId !== undefined ? explicitUserId : userId;
-
-      if (!authReady && explicitUserId === undefined) return;
-
-      const seq = ++requestSeq.current;
-
-      if (!resolvedUserId) {
-        setSaved([]);
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
-
-      if (isRefresh) {
-        setRefreshing(true);
-      } else if (saved.length === 0) {
-        setLoading(true);
-      }
-
-      try {
-        const { data, error } = await supabase
-          .from('saved_properties')
-          .select('id, property_id, properties(*)')
-          .eq('user_id', resolvedUserId)
-          .order('id', { ascending: false });
-
-        if (seq !== requestSeq.current) return;
-
-        if (error) {
-          console.error('SAVE_FETCH_ERROR:', error.message);
-          throw error;
-        }
-
-        const rows = ((data as unknown as SavedProperty[]) ?? []).filter(row =>
-          Boolean(row.properties),
-        );
-        setSaved(rows);
-      } catch {
-        if (seq !== requestSeq.current) return;
-        setSaved([]);
-      } finally {
-        if (seq === requestSeq.current) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    },
-    [authReady, saved.length, userId],
-  );
 
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
-      syncSession().then(latestUserId => {
-        if (cancelled) return;
-        fetchSaved(false, latestUserId);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, [fetchSaved, syncSession]),
+      load();
+    }, [load]),
   );
 
-  const openPropertyDetail = useCallback(
-    (property: Property) => {
-      navigation.navigate('PropertyDetail', {
-        id: property.id,
-        property,
-      });
-    },
-    [navigation],
-  );
+  const cancel = (booking: Booking) =>
+    Alert.alert('Cancel booking', `Cancel ${booking.name}?`, [
+      { text: 'Keep' },
+      {
+        text: 'Cancel booking',
+        style: 'destructive',
+        onPress: async () => {
+          const res = await supabase
+            .from('bookings')
+            .delete()
+            .eq('id', booking.id);
+          if (res.error) Alert.alert('Could not cancel', res.error.message);
+          else load();
+        },
+      },
+    ]);
 
   return (
-    <SafeAreaView edges={['top']} className="flex-1 bg-gray-50">
-      {/* Header */}
-      <View className="border-b border-gray-100 bg-white px-5 pt-4 pb-3">
-        <Text className="text-2xl font-bold text-gray-900">Saved</Text>
-        {!loading && (
-          <Text className="mt-1 text-sm text-gray-500">
-            {saved.length} {saved.length === 1 ? 'property' : 'properties'}{' '}
-            saved
-          </Text>
-        )}
-      </View>
-
+    <SafeAreaView edges={['top']} className="flex-1 bg-[#F1F6F4]">
+      <Text className="px-5 pb-3 pt-4 text-2xl font-bold text-[#17312C]">
+        My bookings
+      </Text>
       {loading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#2563EB" />
-        </View>
+        <ActivityIndicator className="mt-10" color="#1F4D45" />
       ) : (
         <FlatList
-          data={saved}
+          data={bookings}
           keyExtractor={item => String(item.id)}
-          contentContainerStyle={{
-            flexGrow: 1,
-            paddingHorizontal: 20,
-            paddingTop: 16,
-            paddingBottom: 100,
-          }}
-          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => fetchSaved(true)}
-              tintColor="#2563EB"
-              colors={['#2563EB']}
+              onRefresh={() => {
+                setRefreshing(true);
+                load();
+              }}
             />
           }
+          ListHeaderComponent={
+            error ? (
+              <Text className="mb-3 text-red-600">
+                Could not load bookings: {error}
+              </Text>
+            ) : null
+          }
           renderItem={({ item }) => (
-            <View className="mb-3.5">
-              <RecommendedCard
-                property={item.properties}
-                onPress={() => openPropertyDetail(item.properties)}
-                onUnsave={() =>
-                  setSaved(prev => prev.filter(s => s.id !== item.id))
-                }
-                showSave
+            <View className="mb-3 flex-row rounded-3xl bg-white p-3">
+              <Image
+                source={{ uri: item.image_url }}
+                className="h-24 w-24 rounded-2xl bg-[#C9DAD5]"
               />
+              <View className="ml-4 flex-1">
+                <Text className="text-base font-bold text-[#17312C]">
+                  {item.name}
+                </Text>
+                <Text className="mt-1 text-xs text-[#5B736D]">
+                  {item.mins} min, ₹{item.price}
+                </Text>
+                <Text className="mt-1 text-xs text-[#5B736D]">
+                  Booked on {new Date(item.created_at).toLocaleDateString()}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => cancel(item)}
+                  className="mt-2 self-start"
+                >
+                  <Text className="text-sm font-semibold text-red-600">
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
           ListEmptyComponent={
-            <View className="flex-1 items-center justify-center px-6 py-12">
-              <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-red-50">
-                <Ionicons name="heart-outline" size={36} color="#EF4444" />
-              </View>
-              <Text className="mb-1 text-lg font-bold text-gray-800">
-                {userId ? 'No saved properties' : 'Sign in to view saved'}
-              </Text>
-              <Text className="text-center text-sm text-gray-500">
-                {userId
-                  ? 'Tap the heart icon on any property to save it here'
-                  : 'Log in with your account to sync saved properties'}
+            <View className="items-center py-12">
+              <Text className="text-base font-bold text-[#17312C]">
+                {userId ? 'No bookings yet' : 'Sign in to see your bookings'}
               </Text>
               <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate(userId ? 'Search' : 'Login')}
-                className="mt-6 rounded-2xl bg-blue-600 px-6 py-3.5"
+                onPress={() => navigation.navigate(userId ? 'Home' : 'Login')}
+                className="mt-4 rounded-full bg-[#1F4D45] px-6 py-3"
               >
                 <Text className="font-semibold text-white">
-                  {userId ? 'Browse Properties' : 'Go to Sign In'}
+                  {userId ? 'Browse treatments' : 'Go to sign in'}
                 </Text>
               </TouchableOpacity>
             </View>
