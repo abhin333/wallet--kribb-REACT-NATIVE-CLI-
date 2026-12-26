@@ -7,6 +7,7 @@ import Profile from '../Profile';
 import Property from '../Property';
 import Search from '../Search';
 import CreatePropertyScreen from '../Create';
+import DashboardScreen from '../Dashboard';
 
 const Tab = createBottomTabNavigator();
 
@@ -61,6 +62,21 @@ export default function Tabs() {
           ),
         }}
       /> */}
+      <Tab.Screen
+        name="DashboardTab"
+        component={DashboardScreen}
+        options={{
+          title: 'Dashboard',
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? 'grid' : 'grid-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+
       <Tab.Screen
         name="SavedTab"
         component={Saved}
